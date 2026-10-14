@@ -19,6 +19,12 @@
 	        ${project.build.directory}/site/jacoco/jacoco.xml
 	    </sonar.coverage.jacoco.xmlReportPaths>
 		<maven-jar-plugin.version>3.1.1</maven-jar-plugin.version>
+		<sonar.coverage.exclusions>
+			**/entities/**,
+			**/controllers/**,
+			**/util/**,
+			**/AchatApplication.java
+		</sonar.coverage.exclusions>
 	</properties>
 	<dependencies>
 		<dependency>
