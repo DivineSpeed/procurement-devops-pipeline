@@ -6,8 +6,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tn.esprit.rh.achat.entities.Facture;
+import tn.esprit.rh.achat.entities.Fournisseur;
 import tn.esprit.rh.achat.entities.Operateur;
 import tn.esprit.rh.achat.repositories.FactureRepository;
+import tn.esprit.rh.achat.repositories.FournisseurRepository;
 import tn.esprit.rh.achat.repositories.OperateurRepository;
 
 import java.util.Arrays;
@@ -29,6 +31,9 @@ class FactureServiceImplMockitoTest {
 
     @Mock
     private FactureRepository factureRepository;
+
+    @Mock
+    private FournisseurRepository fournisseurRepository;
 
     @Mock
     private OperateurRepository operateurRepository;
@@ -129,5 +134,20 @@ class FactureServiceImplMockitoTest {
         assertEquals(50f, pourcentage, 0.001f);
         verify(factureRepository).getTotalFacturesEntreDeuxDates(start, end);
         verify(reglementService).getChiffreAffaireEntreDeuxDate(start, end);
+    }
+
+    @Test
+    void getFacturesByFournisseurReturnsFournisseurFactures() {
+        Long idFournisseur = 1L;
+        Facture f1 = new Facture();
+        Facture f2 = new Facture();
+        Fournisseur fournisseur = new Fournisseur();
+        fournisseur.setFactures(new HashSet<>(Arrays.asList(f1, f2)));
+        when(fournisseurRepository.findById(idFournisseur)).thenReturn(Optional.of(fournisseur));
+
+        List<Facture> result = factureService.getFacturesByFournisseur(idFournisseur);
+
+        assertEquals(2, result.size());
+        verify(fournisseurRepository).findById(idFournisseur);
     }
 }

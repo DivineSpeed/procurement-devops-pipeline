@@ -88,6 +88,18 @@
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<!-- Lombok-generated entity code — no business logic to test -->
+						<exclude>tn/esprit/rh/achat/entities/**</exclude>
+						<!-- Controllers are thin REST wrappers — tested via integration -->
+						<exclude>tn/esprit/rh/achat/controllers/**</exclude>
+						<!-- Swagger/config beans — framework boilerplate -->
+						<exclude>tn/esprit/rh/achat/util/**</exclude>
+						<!-- Spring Boot entry point -->
+						<exclude>tn/esprit/rh/achat/AchatApplication.class</exclude>
+					</excludes>
+				</configuration>
 				<executions>
 					<execution>
 						<id>prepare-agent</id>
@@ -100,6 +112,7 @@
 					</execution>
 				</executions>
         	</plugin>
+
 		</plugins>
 	</build>
 
