@@ -1,0 +1,12 @@
+git
+workflow-aggregator
+pipeline-stage-view
+maven-plugin
+docker-workflow
+sonar
+credentials-binding
+github
+prometheus
+email-ext
+ws-cleanup
+timestamper

@@ -1,0 +1,133 @@
+# Local DevOps toolchain for the achat project.
+#   Core:        docker compose up -d                     (SonarQube + Nexus start first, then Jenkins)
+#   Monitoring:  docker compose --profile monitoring up -d
+# Memory budget (WSL2 = 8 GB): Jenkins 2 GB, SonarQube 2.5 GB, Nexus 2 GB, Prometheus/Grafana 256 MB each.
+
+name: achat-toolchain
+
+services:
+
+  jenkins:
+    build:
+      context: ./jenkins
+    image: achat-jenkins:2.580.1
+    container_name: jenkins
+    restart: unless-stopped
+    ports:
+      # Agent port 50000 not published: no remote agents, and Windows reserves 50000-50059 on this PC
+      - "8080:8080"
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx768m -Duser.timezone=Africa/Tunis"
+    # docker.sock is root:root 660 inside containers; group 0 lets the jenkins user use it
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Prometheus file_sd targets, written by the pipeline (node IP of the EKS cluster)
+      - ./prometheus/targets:/monitoring/targets
+    mem_limit: 2g
+    depends_on:
+      sonarqube:
+        condition: service_healthy
+      nexus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://localhost:8080/login || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    networks: [devops]
+
+  sonarqube:
+    image: sonarqube:26.9.0.129388-community
+    container_name: sonarqube
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    mem_limit: 2560m
+    healthcheck:
+      # Healthy only when the API reports "status":"UP" (bash /dev/tcp: no curl needed in the image)
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /api/system/status HTTP/1.0\r\n\r\n' >&3 &&
+          grep -q '"status":"UP"' <&3
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+    networks: [devops]
+
+  nexus:
+    image: sonatype/nexus3:3.96.4
+    container_name: nexus
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: "-Xms1g -Xmx1g -XX:MaxDirectMemorySize=512m -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+    volumes:
+      - nexus_data:/nexus-data
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/service/rest/v1/status"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+    networks: [devops]
+
+  prometheus:
+    image: prom/prometheus:v3.13.4
+    container_name: prometheus
+    restart: unless-stopped
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/targets:/etc/prometheus/targets:ro
+      - prometheus_data:/prometheus
+    mem_limit: 256m
+    networks: [devops]
+
+  grafana:
+    image: grafana/grafana:12.4.12
+    container_name: grafana
+    restart: unless-stopped
+    profiles: [monitoring]
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    mem_limit: 256m
+    networks: [devops]
+
+  # ngrok (profile "tunnel") is added in Phase 8, together with its traffic policy.
+
+networks:
+  devops:
+    name: devops
+
+volumes:
+  jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  nexus_data:
+  prometheus_data:
+  grafana_data:
