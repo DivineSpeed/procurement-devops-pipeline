@@ -4,10 +4,13 @@ package tn.esprit.rh.achat.controllers;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.rh.achat.dto.StockDTO;
+import tn.esprit.rh.achat.dto.mapper.StockMapper;
 import tn.esprit.rh.achat.entities.Stock;
 import tn.esprit.rh.achat.services.IStockService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @Api(tags = "Gestion des stocks")
@@ -20,39 +23,40 @@ public class StockRestController {
 
 	// http://localhost:8089/SpringMVC/stock/retrieve-all-stocks
 	@GetMapping("/retrieve-all-stocks")
-	@ResponseBody
-	public List<Stock> getStocks() {
-		List<Stock> list = stockService.retrieveAllStocks();
-		return list;
+	public List<StockDTO> getStocks() {
+		return stockService.retrieveAllStocks()
+				.stream()
+				.map(StockMapper::toDTO)
+				.collect(Collectors.toList());
 	}
 
 	// http://localhost:8089/SpringMVC/stock/retrieve-stock/8
 	@GetMapping("/retrieve-stock/{stock-id}")
-	@ResponseBody
-	public Stock retrieveStock(@PathVariable("stock-id") Long stockId) {
-		return stockService.retrieveStock(stockId);
+	public StockDTO retrieveStock(@PathVariable("stock-id") Long stockId) {
+		return StockMapper.toDTO(stockService.retrieveStock(stockId));
 	}
 
 	// http://localhost:8089/SpringMVC/stock/add-stock
 	@PostMapping("/add-stock")
-	@ResponseBody
-	public Stock addStock(@RequestBody Stock s) {
-		Stock stock = stockService.addStock(s);
-		return stock;
+	public StockDTO addStock(@RequestBody StockDTO dto) {
+		Stock saved = stockService.addStock(StockMapper.toEntity(dto));
+		return StockMapper.toDTO(saved);
 	}
 
 	// http://localhost:8089/SpringMVC/stock/remove-stock/{stock-id}
 	@DeleteMapping("/remove-stock/{stock-id}")
-	@ResponseBody
 	public void removeStock(@PathVariable("stock-id") Long stockId) {
 		stockService.deleteStock(stockId);
 	}
 
+	// Loads the existing stock and copies only its scalar fields (the produits stay linked)
 	// http://localhost:8089/SpringMVC/stock/modify-stock
 	@PutMapping("/modify-stock")
-	@ResponseBody
-	public Stock modifyStock(@RequestBody Stock stock) {
-		return stockService.updateStock(stock);
+	public StockDTO modifyStock(@RequestBody StockDTO dto) {
+		Long id = RestPreconditions.requireId(dto.getIdStock(), "idStock");
+		Stock existing = RestPreconditions.requireFound(stockService.retrieveStock(id), "Stock", id);
+		StockMapper.updateEntity(existing, dto);
+		return StockMapper.toDTO(stockService.updateStock(existing));
 	}
 
 	/*

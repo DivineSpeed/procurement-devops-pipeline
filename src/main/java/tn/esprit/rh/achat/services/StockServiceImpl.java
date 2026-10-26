@@ -1,6 +1,6 @@
 package tn.esprit.rh.achat.services;
 
-import lombok.extern.slf4j.Slf4j;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tn.esprit.rh.achat.entities.Stock;
@@ -11,7 +11,7 @@ import java.util.Date;
 import java.util.List;
 
 @Service
-@Slf4j
+@Log4j2
 public class StockServiceImpl implements IStockService {
 
 	@Autowired
@@ -20,53 +20,60 @@ public class StockServiceImpl implements IStockService {
 
 	@Override
 	public List<Stock> retrieveAllStocks() {
-		// récuperer la date à l'instant t1
-		log.info("In method retrieveAllStocks");
+		log.info("Fetching all stocks");
 		List<Stock> stocks = (List<Stock>) stockRepository.findAll();
 		for (Stock stock : stocks) {
-			log.info(" Stock : " + stock);
+			log.debug("Stock id={}, libelle={}, qte={}, qteMin={}",
+					stock.getIdStock(), stock.getLibelleStock(), stock.getQte(), stock.getQteMin());
 		}
-		log.info("out of method retrieveAllStocks");
-		// récuperer la date à l'instant t2
-		// temps execution = t2 - t1
+		log.info("Retrieved {} stock(s)", stocks.size());
 		return stocks;
 	}
 
 	@Override
 	public Stock addStock(Stock s) {
-		// récuperer la date à l'instant t1
-		log.info("In method addStock");
-		return stockRepository.save(s);
-		
+		log.info("Adding stock: libelle={}", s.getLibelleStock());
+		log.debug("Stock to save: qte={}, qteMin={}", s.getQte(), s.getQteMin());
+		Stock saved = stockRepository.save(s);
+		log.info("Stock added with id={}", saved == null ? null : saved.getIdStock());
+		return saved;
 	}
 
 	@Override
 	public void deleteStock(Long stockId) {
-		log.info("In method deleteStock");
+		log.info("Deleting stock id={}", stockId);
 		stockRepository.deleteById(stockId);
-
+		log.info("Stock id={} deleted", stockId);
 	}
 
 	@Override
 	public Stock updateStock(Stock s) {
-		log.info("In method updateStock");
-		return stockRepository.save(s);
+		log.info("Updating stock id={}", s.getIdStock());
+		log.debug("New values: libelle={}, qte={}, qteMin={}", s.getLibelleStock(), s.getQte(), s.getQteMin());
+		Stock saved = stockRepository.save(s);
+		log.info("Stock id={} updated", s.getIdStock());
+		return saved;
 	}
 
 	@Override
 	public Stock retrieveStock(Long stockId) {
 		long start = System.currentTimeMillis();
-		log.info("In method retrieveStock");
+		log.info("Fetching stock id={}", stockId);
 		Stock stock = stockRepository.findById(stockId).orElse(null);
-		log.info("out of method retrieveStock");
-		 long elapsedTime = System.currentTimeMillis() - start;
-		log.info("Method execution time: " + elapsedTime + " milliseconds.");
+		if (stock == null) {
+			log.warn("No stock found with id={}", stockId);
+		} else {
+			log.debug("Found stock: libelle={}, qte={}", stock.getLibelleStock(), stock.getQte());
+		}
+		long elapsedTime = System.currentTimeMillis() - start;
+		log.debug("retrieveStock execution time: {} ms", elapsedTime);
 
 		return stock;
 	}
 
 	@Override
 	public String retrieveStatusStock() {
+		log.info("Checking stocks below their minimum quantity");
 		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
 		Date now = new Date();
 		String msgDate = sdf.format(now);
@@ -80,7 +87,11 @@ public class StockServiceImpl implements IStockService {
 					+ newLine;
 
 		}
-		log.info(finalMessage);
+		if (stocksEnRouge.isEmpty()) {
+			log.info("All stocks are above their minimum quantity");
+		} else {
+			log.warn("{} stock(s) below minimum quantity:{}", stocksEnRouge.size(), finalMessage);
+		}
 		return finalMessage;
 	}
 

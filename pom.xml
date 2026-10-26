@@ -10,11 +10,17 @@
 	</parent>
 	<groupId>tn.esprit.rh</groupId>
 	<artifactId>achat</artifactId>
-	<version>1.0</version>
+	<!-- SNAPSHOT: every pipeline run can redeploy to Nexus (release versions cannot be redeployed) -->
+	<version>1.0-SNAPSHOT</version>
 	<name>achat</name>
 	<description>Projet pour le module DevOps</description>
 	<properties>
 		<java.version>1.8</java.version>
+		<!-- Spring Boot 2.5.3 manages Log4j 2.14.1 (Log4Shell, CVE-2021-44228): override with a fixed version -->
+		<log4j2.version>2.17.2</log4j2.version>
+		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
+		<!-- Not managed by Spring Boot 2.5: pinned so the build does not silently pick up new releases -->
+		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<sonar.coverage.jacoco.xmlReportPaths>
 	        ${project.build.directory}/site/jacoco/jacoco.xml
 	    </sonar.coverage.jacoco.xmlReportPaths>
@@ -23,10 +29,40 @@
 			**/entities/**,
 			**/controllers/**,
 			**/util/**,
+			**/dto/*.java,
 			**/AchatApplication.java
 		</sonar.coverage.exclusions>
 	</properties>
+
+	<distributionManagement>
+		<!-- "nexus" matches the <server> id in ci/settings.xml; the hostname resolves on the compose network -->
+		<repository>
+			<id>nexus</id>
+			<url>http://nexus:8081/repository/maven-releases/</url>
+		</repository>
+		<snapshotRepository>
+			<id>nexus</id>
+			<url>http://nexus:8081/repository/maven-snapshots/</url>
+		</snapshotRepository>
+	</distributionManagement>
+
 	<dependencies>
+		<!-- Logging: Log4j2 instead of Logback. Every starter depends on spring-boot-starter, and this direct
+		     declaration wins Maven's dependency mediation, so the exclusion applies project-wide. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-logging</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-log4j2</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
@@ -34,6 +70,15 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+		<!-- Health probes for Kubernetes and /actuator/prometheus metrics for Prometheus -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
 
 		<dependency>
@@ -72,6 +117,8 @@
 	</dependencies>
 
 	<build>
+		<!-- Stable jar name (target/achat.jar) used by the Dockerfile -->
+		<finalName>achat</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
@@ -86,14 +133,17 @@
 				</configuration>
 			</plugin>
 
+			<!-- Recent scanner required by SonarQube 26.x; it runs on Java 17+ (the Jenkins Sonar stage uses JDK 21) -->
 			<plugin>
 				<groupId>org.sonarsource.scanner.maven</groupId>
 				<artifactId>sonar-maven-plugin</artifactId>
+				<version>${sonar-maven-plugin.version}</version>
 			</plugin>
 
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco-maven-plugin.version}</version>
 				<configuration>
 					<excludes>
 						<!-- Lombok-generated entity code — no business logic to test -->
@@ -102,6 +152,8 @@
 						<exclude>tn/esprit/rh/achat/controllers/**</exclude>
 						<!-- Swagger/config beans — framework boilerplate -->
 						<exclude>tn/esprit/rh/achat/util/**</exclude>
+						<!-- DTO POJOs (Lombok getters/setters only); the mappers in dto/mapper stay covered -->
+						<exclude>tn/esprit/rh/achat/dto/*.class</exclude>
 						<!-- Spring Boot entry point -->
 						<exclude>tn/esprit/rh/achat/AchatApplication.class</exclude>
 					</excludes>

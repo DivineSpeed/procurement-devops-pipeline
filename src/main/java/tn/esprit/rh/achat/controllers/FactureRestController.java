@@ -4,11 +4,14 @@ import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.rh.achat.dto.FactureDTO;
+import tn.esprit.rh.achat.dto.mapper.FactureMapper;
 import tn.esprit.rh.achat.entities.Facture;
 import tn.esprit.rh.achat.services.IFactureService;
 
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 
 @RestController
@@ -22,25 +25,24 @@ public class FactureRestController {
 
     // http://localhost:8089/SpringMVC/facture/retrieve-all-factures
     @GetMapping("/retrieve-all-factures")
-    @ResponseBody
-    public List<Facture> getFactures() {
-        List<Facture> list = factureService.retrieveAllFactures();
-        return list;
+    public List<FactureDTO> getFactures() {
+        return factureService.retrieveAllFactures()
+                .stream()
+                .map(FactureMapper::toDTO)
+                .collect(Collectors.toList());
     }
 
     // http://localhost:8089/SpringMVC/facture/retrieve-facture/8
     @GetMapping("/retrieve-facture/{facture-id}")
-    @ResponseBody
-    public Facture retrieveFacture(@PathVariable("facture-id") Long factureId) {
-        return factureService.retrieveFacture(factureId);
+    public FactureDTO retrieveFacture(@PathVariable("facture-id") Long factureId) {
+        return FactureMapper.toDTO(factureService.retrieveFacture(factureId));
     }
 
-    // http://localhost:8089/SpringMVC/facture/add-facture/{fournisseur-id}
+    // http://localhost:8089/SpringMVC/facture/add-facture
     @PostMapping("/add-facture")
-    @ResponseBody
-    public Facture addFacture(@RequestBody Facture f) {
-        Facture facture = factureService.addFacture(f);
-        return facture;
+    public FactureDTO addFacture(@RequestBody FactureDTO dto) {
+        Facture saved = factureService.addFacture(FactureMapper.toEntity(dto));
+        return FactureMapper.toDTO(saved);
     }
 
     /*
@@ -49,16 +51,17 @@ public class FactureRestController {
      */
     // http://localhost:8089/SpringMVC/facture/cancel-facture/{facture-id}
     @PutMapping("/cancel-facture/{facture-id}")
-    @ResponseBody
     public void cancelFacture(@PathVariable("facture-id") Long factureId) {
         factureService.cancelFacture(factureId);
     }
 
     // http://localhost:8089/SpringMVC/facture/getFactureByFournisseur/{fournisseur-id}
     @GetMapping("/getFactureByFournisseur/{fournisseur-id}")
-    @ResponseBody
-    public List<Facture> getFactureByFournisseur(@PathVariable("fournisseur-id") Long fournisseurId) {
-        return factureService.getFacturesByFournisseur(fournisseurId);
+    public List<FactureDTO> getFactureByFournisseur(@PathVariable("fournisseur-id") Long fournisseurId) {
+        return factureService.getFacturesByFournisseur(fournisseurId)
+                .stream()
+                .map(FactureMapper::toDTO)
+                .collect(Collectors.toList());
     }
 
     // http://localhost:8089/SpringMVC/facture/assignOperateurToFacture/1/1

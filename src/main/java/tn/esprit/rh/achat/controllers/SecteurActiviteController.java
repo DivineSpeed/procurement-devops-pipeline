@@ -3,10 +3,13 @@ package tn.esprit.rh.achat.controllers;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.rh.achat.dto.SecteurActiviteDTO;
+import tn.esprit.rh.achat.dto.mapper.SecteurActiviteMapper;
 import tn.esprit.rh.achat.entities.SecteurActivite;
 import tn.esprit.rh.achat.services.ISecteurActiviteService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @Api(tags = "Gestion des secteurs activites")
@@ -16,43 +19,45 @@ public class SecteurActiviteController {
 
 	@Autowired
 	ISecteurActiviteService secteurActiviteService;
-	
+
 	// http://localhost:8089/SpringMVC/secteurActivite/retrieve-all-secteurActivite
 	@GetMapping("/retrieve-all-secteurActivite")
-	@ResponseBody
-	public List<SecteurActivite> getSecteurActivite() {
-		List<SecteurActivite> list = secteurActiviteService.retrieveAllSecteurActivite();
-		return list;
+	public List<SecteurActiviteDTO> getSecteurActivite() {
+		return secteurActiviteService.retrieveAllSecteurActivite()
+				.stream()
+				.map(SecteurActiviteMapper::toDTO)
+				.collect(Collectors.toList());
 	}
 
 	// http://localhost:8089/SpringMVC/secteurActivite/retrieve-secteurActivite/8
 	@GetMapping("/retrieve-secteurActivite/{secteurActivite-id}")
-	@ResponseBody
-	public SecteurActivite retrieveSecteurActivite(@PathVariable("secteurActivite-id") Long secteurActiviteId) {
-		return secteurActiviteService.retrieveSecteurActivite(secteurActiviteId);
+	public SecteurActiviteDTO retrieveSecteurActivite(@PathVariable("secteurActivite-id") Long secteurActiviteId) {
+		return SecteurActiviteMapper.toDTO(secteurActiviteService.retrieveSecteurActivite(secteurActiviteId));
 	}
 
 	// http://localhost:8089/SpringMVC/secteurActivite/add-secteurActivite
 	@PostMapping("/add-secteurActivite")
-	@ResponseBody
-	public SecteurActivite addSecteurActivite(@RequestBody SecteurActivite sa) {
-		SecteurActivite secteurActivite = secteurActiviteService.addSecteurActivite(sa);
-		return secteurActivite;
+	public SecteurActiviteDTO addSecteurActivite(@RequestBody SecteurActiviteDTO dto) {
+		SecteurActivite saved = secteurActiviteService.addSecteurActivite(SecteurActiviteMapper.toEntity(dto));
+		return SecteurActiviteMapper.toDTO(saved);
 	}
 
 	// http://localhost:8089/SpringMVC/secteurActivite/remove-secteurActivite/{secteurActivite-id}
 	@DeleteMapping("/remove-secteurActivite/{secteurActivite-id}")
-	@ResponseBody
 	public void removeSecteurActivite(@PathVariable("secteurActivite-id") Long secteurActiviteId) {
 		secteurActiviteService.deleteSecteurActivite(secteurActiviteId);
 	}
 
+	// Loads the existing secteur and copies only its scalar fields
 	// http://localhost:8089/SpringMVC/secteurActivite/modify-secteurActivite
 	@PutMapping("/modify-secteurActivite")
-	@ResponseBody
-	public SecteurActivite modifySecteurActivite(@RequestBody SecteurActivite secteurActivite) {
-		return secteurActiviteService.updateSecteurActivite(secteurActivite);
+	public SecteurActiviteDTO modifySecteurActivite(@RequestBody SecteurActiviteDTO dto) {
+		Long id = RestPreconditions.requireId(dto.getIdSecteurActivite(), "idSecteurActivite");
+		SecteurActivite existing = RestPreconditions.requireFound(
+				secteurActiviteService.retrieveSecteurActivite(id), "SecteurActivite", id);
+		SecteurActiviteMapper.updateEntity(existing, dto);
+		return SecteurActiviteMapper.toDTO(secteurActiviteService.updateSecteurActivite(existing));
 	}
 
-	
+
 }

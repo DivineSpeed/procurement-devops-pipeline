@@ -3,10 +3,14 @@ package tn.esprit.rh.achat.controllers;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.rh.achat.dto.OperateurDTO;
+import tn.esprit.rh.achat.dto.OperateurRequestDTO;
+import tn.esprit.rh.achat.dto.mapper.OperateurMapper;
 import tn.esprit.rh.achat.entities.Operateur;
 import tn.esprit.rh.achat.services.IOperateurService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @Api(tags = "Gestion des opérateurs")
@@ -16,43 +20,47 @@ public class OperateurController {
 
 	@Autowired
 	IOperateurService operateurService;
-	
+
 	// http://localhost:8089/SpringMVC/operateur/retrieve-all-operateurs
 	@GetMapping("/retrieve-all-operateurs")
-	@ResponseBody
-	public List<Operateur> getOperateurs() {
-		List<Operateur> list = operateurService.retrieveAllOperateurs();
-		return list;
+	public List<OperateurDTO> getOperateurs() {
+		return operateurService.retrieveAllOperateurs()
+				.stream()
+				.map(OperateurMapper::toDTO)
+				.collect(Collectors.toList());
 	}
 
 	// http://localhost:8089/SpringMVC/operateur/retrieve-operateur/8
 	@GetMapping("/retrieve-operateur/{operateur-id}")
-	@ResponseBody
-	public Operateur retrieveOperateur(@PathVariable("operateur-id") Long operateurId) {
-		return operateurService.retrieveOperateur(operateurId);
+	public OperateurDTO retrieveOperateur(@PathVariable("operateur-id") Long operateurId) {
+		return OperateurMapper.toDTO(operateurService.retrieveOperateur(operateurId));
 	}
 
 	// http://localhost:8089/SpringMVC/operateur/add-operateur
 	@PostMapping("/add-operateur")
-	@ResponseBody
-	public Operateur addOperateur(@RequestBody Operateur op) {
-		Operateur operateur = operateurService.addOperateur(op);
-		return operateur;
+	public OperateurDTO addOperateur(@RequestBody OperateurRequestDTO dto) {
+		Operateur saved = operateurService.addOperateur(OperateurMapper.toEntity(dto));
+		return OperateurMapper.toDTO(saved);
 	}
 
 	// http://localhost:8089/SpringMVC/operateur/remove-operateur/{operateur-id}
 	@DeleteMapping("/remove-operateur/{operateur-id}")
-	@ResponseBody
 	public void removeOperateur(@PathVariable("operateur-id") Long operateurId) {
 		operateurService.deleteOperateur(operateurId);
 	}
 
+	/*
+	 * Loads the existing operateur and copies only its scalar fields: the factures
+	 * (join table) are kept, and the password changes only if one is provided.
+	 */
 	// http://localhost:8089/SpringMVC/operateur/modify-operateur
 	@PutMapping("/modify-operateur")
-	@ResponseBody
-	public Operateur modifyOperateur(@RequestBody Operateur operateur) {
-		return operateurService.updateOperateur(operateur);
+	public OperateurDTO modifyOperateur(@RequestBody OperateurRequestDTO dto) {
+		Long id = RestPreconditions.requireId(dto.getIdOperateur(), "idOperateur");
+		Operateur existing = RestPreconditions.requireFound(operateurService.retrieveOperateur(id), "Operateur", id);
+		OperateurMapper.updateEntity(existing, dto);
+		return OperateurMapper.toDTO(operateurService.updateOperateur(existing));
 	}
 
-	
+
 }

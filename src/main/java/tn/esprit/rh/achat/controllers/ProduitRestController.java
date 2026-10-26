@@ -3,10 +3,13 @@ package tn.esprit.rh.achat.controllers;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.rh.achat.dto.ProduitDTO;
+import tn.esprit.rh.achat.dto.mapper.ProduitMapper;
 import tn.esprit.rh.achat.entities.Produit;
 import tn.esprit.rh.achat.services.IProduitService;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 
 @RestController
@@ -20,40 +23,43 @@ public class ProduitRestController {
 
 	// http://localhost:8089/SpringMVC/produit/retrieve-all-produits
 	@GetMapping("/retrieve-all-produits")
-	@ResponseBody
-	public List<Produit> getProduits() {
-		List<Produit> list = produitService.retrieveAllProduits();
-		return list;
+	public List<ProduitDTO> getProduits() {
+		return produitService.retrieveAllProduits()
+				.stream()
+				.map(ProduitMapper::toDTO)
+				.collect(Collectors.toList());
 	}
 
 	// http://localhost:8089/SpringMVC/produit/retrieve-produit/8
 	@GetMapping("/retrieve-produit/{produit-id}")
-	@ResponseBody
-	public Produit retrieveRayon(@PathVariable("produit-id") Long produitId) {
-		return produitService.retrieveProduit(produitId);
+	public ProduitDTO retrieveProduit(@PathVariable("produit-id") Long produitId) {
+		return ProduitMapper.toDTO(produitService.retrieveProduit(produitId));
 	}
 
-	/* Ajouter en produit tout en lui affectant la catégorie produit et le stock associés */
-	// http://localhost:8089/SpringMVC/produit/add-produit/{idCategorieProduit}/{idStock}
+	// http://localhost:8089/SpringMVC/produit/add-produit
 	@PostMapping("/add-produit")
-	@ResponseBody
-	public Produit addProduit(@RequestBody Produit p) {
-		Produit produit = produitService.addProduit(p);
-		return produit;
+	public ProduitDTO addProduit(@RequestBody ProduitDTO dto) {
+		Produit saved = produitService.addProduit(ProduitMapper.toEntity(dto));
+		return ProduitMapper.toDTO(saved);
 	}
 
 	// http://localhost:8089/SpringMVC/produit/remove-produit/{produit-id}
 	@DeleteMapping("/remove-produit/{produit-id}")
-	@ResponseBody
 	public void removeProduit(@PathVariable("produit-id") Long produitId) {
 		produitService.deleteProduit(produitId);
 	}
 
-	// http://localhost:8089/SpringMVC/produit/modify-produit/{idCategorieProduit}/{idStock}
+	/*
+	 * Loads the existing produit and copies only its scalar fields: the stock and
+	 * categorie produit links are kept (the DTO does not carry them).
+	 */
+	// http://localhost:8089/SpringMVC/produit/modify-produit
 	@PutMapping("/modify-produit")
-	@ResponseBody
-	public Produit modifyProduit(@RequestBody Produit p) {
-		return produitService.updateProduit(p);
+	public ProduitDTO modifyProduit(@RequestBody ProduitDTO dto) {
+		Long id = RestPreconditions.requireId(dto.getIdProduit(), "idProduit");
+		Produit existing = RestPreconditions.requireFound(produitService.retrieveProduit(id), "Produit", id);
+		ProduitMapper.updateEntity(existing, dto);
+		return ProduitMapper.toDTO(produitService.updateProduit(existing));
 	}
 
 	/*
