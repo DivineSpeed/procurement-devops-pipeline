@@ -118,7 +118,9 @@ pipeline {
         success {
             archiveArtifacts artifacts: 'target/achat.jar', fingerprint: true
         }
-        always {
+        // "cleanup" runs after every other post condition ("always" would run before "success"
+        // and wipe the workspace before the jar is archived)
+        cleanup {
             // Keep the host's disk in check: the build-number tag is on Docker Hub, "latest" stays as layer cache
             sh 'docker image rm "$DOCKER_IMAGE:$IMAGE_TAG" || true'
             cleanWs()
