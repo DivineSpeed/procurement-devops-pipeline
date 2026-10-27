@@ -3,17 +3,19 @@
 // docker CLI on the host daemon, Terraform, AWS CLI and kubectl.
 // Stage names follow the course's reference pipeline.
 //
-// CI (every run, including GitHub pushes): checkout -> build -> tests -> Sonar + quality gate -> Nexus -> Docker Hub
-// CD (only when DEPLOY is ticked in "Build with Parameters"): Terraform (EKS) -> kubeconfig -> deploy -> smoke test
-//    -> Prometheus target. Webhook builds always use the default (DEPLOY=false), so a push never spends AWS credits.
+// CI: checkout -> build -> tests -> Sonar + quality gate -> Nexus -> Docker Hub
+// CD (DEPLOY, ticked by default, so a GitHub push runs the full pipeline): Terraform (EKS) -> kubeconfig -> deploy
+//    -> smoke test -> Prometheus target. A push therefore needs an active Learner Lab session and fresh
+//    "aws-credentials", and creates the cluster if it does not exist: run the destroy job afterwards.
+//    Untick DEPLOY in "Build with Parameters" for a CI-only run.
 // Teardown: separate job using Jenkinsfile.destroy.
 
 pipeline {
     agent any
 
     parameters {
-        booleanParam(name: 'DEPLOY', defaultValue: false,
-                     description: 'Also create/update the EKS cluster with Terraform and deploy this build (needs an active Learner Lab session and fresh "aws-credentials").')
+        booleanParam(name: 'DEPLOY', defaultValue: true,
+                     description: 'Create/update the EKS cluster with Terraform and deploy this build (needs an active Learner Lab session and fresh "aws-credentials"). Untick for a CI-only run.')
     }
 
     options {
@@ -352,28 +354,86 @@ pipeline {
     }
 }
 
-// HTML notification. $DEFAULT_RECIPIENTS and \${CAUSE} are Email Extension tokens, expanded by the plugin
-// (the recipient address lives in Jenkins' configuration, not in this repository).
+// HTML notification with inline CSS (e-mail clients ignore <style> blocks).
+// $DEFAULT_RECIPIENTS, \${CAUSE}, \${TEST_COUNTS}, \${CHANGES} and \${BUILD_LOG} are Email Extension tokens
+// expanded by the plugin; the recipient address lives in Jenkins' configuration, not in this repository.
 def sendBuildMail(String status) {
-    def deployInfo = "<p>CI only (DEPLOY not ticked): no AWS resources were touched.</p>"
-    if (params.DEPLOY) {
-        deployInfo = "<p>Deployed <b>${env.DOCKER_IMAGE}:${env.IMAGE_TAG}</b> and <b>${env.FRONTEND_IMAGE}:${env.IMAGE_TAG}</b> " +
-                     "to EKS cluster <b>${env.CLUSTER_NAME}</b>, nodes: ${env.NODE_IPS ?: 'n/a'}<br/>" +
-                     "UI: http://&lt;node-ip&gt;:30001/ &mdash; API: http://&lt;node-ip&gt;:30000/SpringMVC/swagger-ui/</p>"
+    def looks = [
+        FAILED  : [color: '#c62828', icon: '❌', headline: 'Le pipeline a échoué'],
+        FIXED   : [color: '#ef6c00', icon: '🔧', headline: 'Le pipeline est de nouveau au vert'],
+        DEPLOYED: [color: '#2e7d32', icon: '✅', headline: 'Nouvelle version déployée sur AWS EKS'],
+    ]
+    def look = looks[status]
+    def td = 'padding:6px 10px;border-bottom:1px solid #eee;vertical-align:top'
+    def th = 'padding:6px 10px;border-bottom:1px solid #eee;color:#555;text-align:left;width:150px;vertical-align:top'
+    def h3 = 'margin:20px 0 8px;font-size:15px;color:#263238'
+    def commit = env.GIT_COMMIT ? env.GIT_COMMIT.substring(0, 8) : 'n/a'
+
+    def deploySection = "<p style=\"color:#555\">Exécution CI uniquement (DEPLOY décoché) : aucune ressource AWS n'a été touchée.</p>"
+    if (status == 'DEPLOYED') {
+        // Links per node, built in shell (no extra Groovy script permissions needed)
+        def nodeRows = sh(returnStdout: true, script: '''
+            for ip in $NODE_IPS; do
+              printf '<tr><th style="padding:6px 10px;border-bottom:1px solid #eee;color:#555;text-align:left">Nœud %s</th><td style="padding:6px 10px;border-bottom:1px solid #eee"><a href="http://%s:30001/">Interface Angular</a> &middot; <a href="http://%s:30000/SpringMVC/swagger-ui/">API Swagger</a></td></tr>' "$ip" "$ip" "$ip"
+            done
+        ''').trim()
+        deploySection = """
+            <h3 style="${h3}">Déploiement</h3>
+            <table style="border-collapse:collapse;width:100%">
+              <tr><th style="${th}">Images</th><td style="${td}">${env.DOCKER_IMAGE}:${env.IMAGE_TAG}<br/>${env.FRONTEND_IMAGE}:${env.IMAGE_TAG}</td></tr>
+              <tr><th style="${th}">Cluster</th><td style="${td}">${env.CLUSTER_NAME} (us-east-1), namespace ${env.K8S_NAMESPACE}</td></tr>
+              ${nodeRows}
+              <tr><th style="${th}">Supervision</th><td style="${td}"><a href="http://localhost:3000/d/achat-jvm">Grafana (JVM)</a> &middot; <a href="http://localhost:9090/targets">Prometheus</a></td></tr>
+            </table>"""
+    } else if (params.DEPLOY) {
+        deploySection = ''
     }
+
+    def logSection = ''
+    if (status == 'FAILED') {
+        logSection = """
+            <h3 style="${h3}">Dernières lignes du journal</h3>
+            <pre style="background:#263238;color:#eceff1;padding:12px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-all">\${BUILD_LOG, maxLines=40, escapeHtml=true}</pre>
+            <p style="color:#555">Journal complet en pièce jointe (compressé).</p>"""
+    }
+
     emailext(
         to: '$DEFAULT_RECIPIENTS',
-        subject: "[achat] ${status}: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        subject: "${look.icon} [achat] ${status} : ${env.JOB_NAME} #${env.BUILD_NUMBER}",
         mimeType: 'text/html',
         attachLog: status == 'FAILED',
         compressLog: true,
         body: """
-            <h3>${env.JOB_NAME} #${env.BUILD_NUMBER}: ${status}</h3>
-            <p>\${CAUSE}<br/>
-               Branch: ${env.GIT_BRANCH ?: 'n/a'}, commit: ${env.GIT_COMMIT ?: 'n/a'}<br/>
-               Duration: ${currentBuild.durationString}</p>
-            ${deployInfo}
-            <p>Console: <a href="${env.BUILD_URL}console">${env.BUILD_URL}console</a></p>
-        """
+<div style="font-family:Segoe UI,Roboto,Arial,sans-serif;max-width:640px;margin:0 auto;color:#263238">
+  <div style="background:${look.color};color:#fff;padding:18px 20px;border-radius:8px 8px 0 0">
+    <div style="font-size:13px;opacity:.85">Achat &middot; Jenkins</div>
+    <div style="font-size:20px;font-weight:600;margin-top:4px">${look.icon} ${look.headline}</div>
+    <div style="font-size:14px;margin-top:4px">${env.JOB_NAME} #${env.BUILD_NUMBER}</div>
+  </div>
+  <div style="border:1px solid #e0e0e0;border-top:none;border-radius:0 0 8px 8px;padding:8px 20px 20px">
+    <h3 style="${h3}">Détails</h3>
+    <table style="border-collapse:collapse;width:100%">
+      <tr><th style="${th}">Déclenchement</th><td style="${td}">\${CAUSE}</td></tr>
+      <tr><th style="${th}">Branche</th><td style="${td}">${env.GIT_BRANCH ?: 'n/a'}</td></tr>
+      <tr><th style="${th}">Commit</th><td style="${td}">${commit}</td></tr>
+      <tr><th style="${th}">Durée</th><td style="${td}">${currentBuild.durationString.replace(' and counting', '')}</td></tr>
+      <tr><th style="${th}">Tests backend</th><td style="${td}">\${TEST_COUNTS, var="pass"} réussis / \${TEST_COUNTS, var="fail"} échoués (total \${TEST_COUNTS, var="total"})</td></tr>
+    </table>
+    ${deploySection}
+    ${logSection}
+    <h3 style="${h3}">Commits inclus</h3>
+    <ul style="margin:0;padding-left:18px">\${CHANGES, showPaths=false, format="<li>%m <span style='color:#777'>(%a)</span></li>"}</ul>
+    <h3 style="${h3}">Liens</h3>
+    <p style="margin:0;line-height:1.8">
+      <a href="${env.BUILD_URL}console">Console</a> &middot;
+      <a href="${env.BUILD_URL}testReport/">Rapport de tests</a> &middot;
+      <a href="http://localhost:9000/dashboard?id=achat">SonarQube</a> &middot;
+      <a href="http://localhost:8081/#browse/browse:maven-snapshots">Nexus</a> &middot;
+      <a href="https://hub.docker.com/r/alex077/achat/tags">Docker Hub (API)</a> &middot;
+      <a href="https://hub.docker.com/r/alex077/achat-frontend/tags">Docker Hub (frontend)</a>
+    </p>
+  </div>
+</div>
+"""
     )
 }
