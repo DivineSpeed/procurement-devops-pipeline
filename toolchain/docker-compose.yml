@@ -129,10 +129,13 @@ services:
       - jenkins:8080
       # Both values come from toolchain/.env (gitignored). Empty defaults keep `docker compose up`
       # working for the core services when the tunnel profile is not used.
-      - --url=https://${NGROK_DOMAIN:-}
+      - --url=https://${NGROK_DOMAIN}
       - --traffic-policy-file=/etc/ngrok/traffic-policy.yml
+      # The agent logs nothing by default: print tunnel status and requests to `docker logs ngrok`
+      - --log=stdout
+      - --log-format=logfmt
     environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
     volumes:
       - ./ngrok/traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro
     mem_limit: 64m
