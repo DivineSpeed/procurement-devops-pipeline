@@ -15,6 +15,13 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '20'))
     }
 
+    triggers {
+        // GitHub webhook (push events, through the ngrok tunnel) -> build feature/Mohamed on every push
+        githubPush()
+        // Fallback if the tunnel is down: uncomment to poll GitHub every 5 minutes instead
+        // pollSCM('H/5 * * * *')
+    }
+
     environment {
         // The project targets Java 8: Maven runs on the JDK 8 baked into the image
         JAVA_HOME    = "${env.JDK8_HOME}"

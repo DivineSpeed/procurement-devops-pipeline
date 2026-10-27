@@ -117,7 +117,29 @@ services:
     mem_limit: 256m
     networks: [devops]
 
-  # ngrok (profile "tunnel") is added in Phase 8, together with its traffic policy.
+  # Public HTTPS tunnel for the GitHub webhook: https://$NGROK_DOMAIN -> jenkins:8080.
+  # The traffic policy only lets POST /github-webhook/ through (the Jenkins UI stays private).
+  ngrok:
+    image: ngrok/ngrok:3.39.11-alpine
+    container_name: ngrok
+    restart: unless-stopped
+    profiles: [tunnel]
+    command:
+      - http
+      - jenkins:8080
+      # Both values come from toolchain/.env (gitignored). Empty defaults keep `docker compose up`
+      # working for the core services when the tunnel profile is not used.
+      - --url=https://${NGROK_DOMAIN:-}
+      - --traffic-policy-file=/etc/ngrok/traffic-policy.yml
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    volumes:
+      - ./ngrok/traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro
+    mem_limit: 64m
+    depends_on:
+      jenkins:
+        condition: service_healthy
+    networks: [devops]
 
 networks:
   devops:
