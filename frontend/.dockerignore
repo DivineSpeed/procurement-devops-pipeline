@@ -1,0 +1,8 @@
+# Rebuilt inside the image: never send local builds or dependencies to the Docker daemon
+node_modules
+dist
+.angular
+coverage
+out-tsc
+.vscode
+*.log

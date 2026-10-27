@@ -1,0 +1,47 @@
+# Rendered at container start by the nginx image's envsubst step (/etc/nginx/templates -> /etc/nginx/conf.d).
+# Only defined environment variables are substituted (NGINX_RESOLVER, BACKEND_HOST); nginx's own $variables stay.
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # The backend name is resolved at request time (resolver + variable in proxy_pass), not at startup:
+    # nginx starts and serves the UI even if the backend Service does not exist yet (any start order),
+    # and follows the Service if its IP changes.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+    set $backend "http://${BACKEND_HOST}";
+
+    # Probes (Kubernetes readiness/liveness)
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # REST API -> Spring Boot (same origin for the browser: no CORS)
+    location /SpringMVC/ {
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+
+    # Hashed build assets: long cache
+    location ~* \.(?:js|css|woff2?|ttf|svg|png|ico)$ {
+        expires 7d;
+        add_header Cache-Control "public";
+        try_files $uri =404;
+    }
+
+    # Angular router (single-page app): unknown paths -> index.html, never cached
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+}

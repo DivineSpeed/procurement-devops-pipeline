@@ -35,8 +35,9 @@ pipeline {
     environment {
         // The project targets Java 8: Maven runs on the JDK 8 baked into the image
         JAVA_HOME    = "${env.JDK8_HOME}"
-        DOCKER_IMAGE = 'alex077/achat'
-        IMAGE_TAG    = "${env.BUILD_NUMBER}"
+        DOCKER_IMAGE   = 'alex077/achat'
+        FRONTEND_IMAGE = 'alex077/achat-frontend'
+        IMAGE_TAG      = "${env.BUILD_NUMBER}"
 
         // CD settings (used only when DEPLOY is ticked)
         AWS_DEFAULT_REGION   = 'us-east-1'
@@ -140,6 +141,30 @@ pipeline {
             }
         }
 
+        stage('BUILDING FRONTEND IMAGE') {
+            steps {
+                // Multi-stage build (frontend/Dockerfile): npm ci -> Angular unit tests (Vitest) -> production build
+                // -> unprivileged nginx. A failing frontend test fails this stage, so nothing is pushed.
+                sh 'docker build -t "$FRONTEND_IMAGE:$IMAGE_TAG" -t "$FRONTEND_IMAGE:latest" frontend'
+            }
+        }
+
+        stage('DEPLOY FRONTEND IMAGE') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DH_USR',
+                                                  passwordVariable: 'DH_PSW')]) {
+                    sh '''
+                        export DOCKER_CONFIG="$WORKSPACE/.docker-config"
+                        echo "$DH_PSW" | docker login -u "$DH_USR" --password-stdin
+                        docker push "$FRONTEND_IMAGE:$IMAGE_TAG"
+                        docker push "$FRONTEND_IMAGE:latest"
+                        docker logout
+                    '''
+                }
+            }
+        }
+
         // ------------------------------------------------------------------
         // CD: AWS Learner Lab / EKS (only with DEPLOY=true)
         // "aws-credentials" is a Secret file (the 3-line credentials file of the current Lab session);
@@ -221,13 +246,15 @@ pipeline {
                         --dry-run=client -o yaml | kubectl apply -f -
                     rm -rf "$WORKSPACE/.secrets"
 
-                    # Deploy the image built and pushed by THIS build (workspace copy only, nothing committed)
+                    # Deploy the images built and pushed by THIS build (workspace copies only, nothing committed)
                     sed -i "s|image: $DOCKER_IMAGE:.*|image: $DOCKER_IMAGE:$IMAGE_TAG|" k8s/app-deployment.yaml
-                    grep -n "image: $DOCKER_IMAGE:" k8s/app-deployment.yaml
+                    sed -i "s|image: $FRONTEND_IMAGE:.*|image: $FRONTEND_IMAGE:$IMAGE_TAG|" k8s/frontend-deployment.yaml
+                    grep -n "image: alex077/" k8s/app-deployment.yaml k8s/frontend-deployment.yaml
 
                     kubectl apply -f k8s/
                     kubectl -n "$K8S_NAMESPACE" rollout status deployment/mysql --timeout=300s
                     kubectl -n "$K8S_NAMESPACE" rollout status deployment/achat-app --timeout=300s
+                    kubectl -n "$K8S_NAMESPACE" rollout status deployment/achat-frontend --timeout=300s
                     kubectl -n "$K8S_NAMESPACE" get pods,svc -o wide
                 '''
             }
@@ -249,6 +276,9 @@ pipeline {
                     DEPLOYED=$(kubectl -n "$K8S_NAMESPACE" get deployment achat-app -o jsonpath='{.spec.template.spec.containers[0].image}')
                     echo "Deployed image: $DEPLOYED"
                     test "$DEPLOYED" = "$DOCKER_IMAGE:$IMAGE_TAG"
+                    DEPLOYED_FE=$(kubectl -n "$K8S_NAMESPACE" get deployment achat-frontend -o jsonpath='{.spec.template.spec.containers[0].image}')
+                    echo "Deployed frontend image: $DEPLOYED_FE"
+                    test "$DEPLOYED_FE" = "$FRONTEND_IMAGE:$IMAGE_TAG"
 
                     for ip in $NODE_IPS; do
                         url="http://$ip:30000/SpringMVC"
@@ -260,6 +290,10 @@ pipeline {
                         curl -fsS -m 10 -o /dev/null -w "GET $url/produit/retrieve-all-produits -> HTTP %{http_code}\\n" "$url/produit/retrieve-all-produits"
                         # Per-node metrics port (externalTrafficPolicy: Local): answers only if a pod runs on this node
                         curl -fsS -m 10 -o /dev/null -w "GET http://$ip:30090/SpringMVC/actuator/prometheus -> HTTP %{http_code}\\n" "http://$ip:30090/SpringMVC/actuator/prometheus"
+                        # Frontend: nginx health, the Angular app, and the API through nginx's proxy
+                        curl -fsS -m 10 -o /dev/null -w "GET http://$ip:30001/healthz -> HTTP %{http_code}\\n" "http://$ip:30001/healthz"
+                        curl -fsS -m 10 -o /dev/null -w "GET http://$ip:30001/produits -> HTTP %{http_code}\\n" "http://$ip:30001/produits"
+                        curl -fsS -m 10 -o /dev/null -w "GET http://$ip:30001/SpringMVC/actuator/health/readiness -> HTTP %{http_code}\\n" "http://$ip:30001/SpringMVC/actuator/health/readiness"
                     done
                 '''
             }
@@ -303,7 +337,7 @@ pipeline {
             archiveArtifacts artifacts: 'target/achat.jar', fingerprint: true
             script {
                 if (params.DEPLOY) {
-                    echo "Deployed ${env.DOCKER_IMAGE}:${env.IMAGE_TAG} on nodes [${env.NODE_IPS}]: http://<node-ip>:30000/SpringMVC/swagger-ui/"
+                    echo "Deployed ${env.DOCKER_IMAGE}:${env.IMAGE_TAG} + ${env.FRONTEND_IMAGE}:${env.IMAGE_TAG} on nodes [${env.NODE_IPS}]: UI http://<node-ip>:30001/ , API http://<node-ip>:30000/SpringMVC/swagger-ui/"
                     sendBuildMail('DEPLOYED')
                 }
             }
@@ -312,7 +346,7 @@ pipeline {
         // and wipe the workspace before the jar is archived)
         cleanup {
             // Keep the host's disk in check: the build-number tag is on Docker Hub, "latest" stays as layer cache
-            sh 'docker image rm "$DOCKER_IMAGE:$IMAGE_TAG" || true'
+            sh 'docker image rm "$DOCKER_IMAGE:$IMAGE_TAG" "$FRONTEND_IMAGE:$IMAGE_TAG" || true'
             cleanWs()
         }
     }
@@ -323,8 +357,9 @@ pipeline {
 def sendBuildMail(String status) {
     def deployInfo = "<p>CI only (DEPLOY not ticked): no AWS resources were touched.</p>"
     if (params.DEPLOY) {
-        deployInfo = "<p>Deployed <b>${env.DOCKER_IMAGE}:${env.IMAGE_TAG}</b> to EKS cluster <b>${env.CLUSTER_NAME}</b>, " +
-                     "nodes: ${env.NODE_IPS ?: 'n/a'}<br/>API: http://&lt;node-ip&gt;:30000/SpringMVC/swagger-ui/</p>"
+        deployInfo = "<p>Deployed <b>${env.DOCKER_IMAGE}:${env.IMAGE_TAG}</b> and <b>${env.FRONTEND_IMAGE}:${env.IMAGE_TAG}</b> " +
+                     "to EKS cluster <b>${env.CLUSTER_NAME}</b>, nodes: ${env.NODE_IPS ?: 'n/a'}<br/>" +
+                     "UI: http://&lt;node-ip&gt;:30001/ &mdash; API: http://&lt;node-ip&gt;:30000/SpringMVC/swagger-ui/</p>"
     }
     emailext(
         to: '$DEFAULT_RECIPIENTS',
