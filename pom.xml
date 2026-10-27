@@ -21,6 +21,7 @@
 		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
 		<!-- Not managed by Spring Boot 2.5: pinned so the build does not silently pick up new releases -->
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+		<micrometer-jvm-extras.version>0.2.2</micrometer-jvm-extras.version>
 		<sonar.coverage.jacoco.xmlReportPaths>
 	        ${project.build.directory}/site/jacoco/jacoco.xml
 	    </sonar.coverage.jacoco.xmlReportPaths>
@@ -79,6 +80,13 @@
 		<dependency>
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
+		</dependency>
+		<!-- Process RSS/VSS/swap memory and thread count (Grafana JVM dashboard): shows the container's real
+		     memory against its limit. 0.2.2 targets Java 8 / Micrometer 1.x (0.3.0 is for newer stacks). -->
+		<dependency>
+			<groupId>io.github.mweirauch</groupId>
+			<artifactId>micrometer-jvm-extras</artifactId>
+			<version>${micrometer-jvm-extras.version}</version>
 		</dependency>
 
 		<dependency>

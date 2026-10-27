@@ -522,7 +522,7 @@
                                         "steppedLine":  false,
                                         "targets":  [
                                                         {
-                                                            "expr":  "sum(rate(http_server_requests_seconds_count{application=\"$application\", instance=\"$instance\", status=~\"5..\"}[1m]))",
+                                                            "expr":  "sum(rate(http_server_requests_seconds_count{application=\"$application\", instance=\"$instance\", status=~\"5..\"}[1m])) or vector(0)",
                                                             "format":  "time_series",
                                                             "intervalFactor":  1,
                                                             "legendFormat":  "HTTP - 5xx",
@@ -1912,7 +1912,7 @@
                                         "steppedLine":  false,
                                         "targets":  [
                                                         {
-                                                            "expr":  "increase(logback_events_total{application=\"$application\", instance=\"$instance\"}[1m])",
+                                                            "expr":  "increase(log4j2_events_total{application=\"$application\", instance=\"$instance\"}[1m])",
                                                             "format":  "time_series",
                                                             "interval":  "",
                                                             "intervalFactor":  2,

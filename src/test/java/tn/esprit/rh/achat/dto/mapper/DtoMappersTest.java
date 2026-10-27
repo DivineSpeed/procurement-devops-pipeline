@@ -79,6 +79,22 @@ class DtoMappersTest {
     // ---------------------------------------------------------------
 
     @Test
+    void categorieSecteurAndStockRoundTripKeepScalarFields() {
+        CategorieProduitDTO c = CategorieProduitMapper.toDTO(CategorieProduitMapper.toEntity(new CategorieProduitDTO(3L, "C1", "Info")));
+        assertEquals(3L, c.getIdCategorieProduit());
+        assertEquals("C1", c.getCodeCategorie());
+
+        SecteurActiviteDTO s = SecteurActiviteMapper.toDTO(SecteurActiviteMapper.toEntity(new SecteurActiviteDTO(4L, "S1", "Industrie")));
+        assertEquals(4L, s.getIdSecteurActivite());
+        assertEquals("Industrie", s.getLibelleSecteurActivite());
+
+        StockDTO st = StockMapper.toDTO(StockMapper.toEntity(new StockDTO(6L, "Depot", 50, 5)));
+        assertEquals(6L, st.getIdStock());
+        assertEquals(50, st.getQte());
+        assertEquals(5, st.getQteMin());
+    }
+
+    @Test
     void categorieProduitUpdateEntityKeepsProduits() {
         CategorieProduit existing = new CategorieProduit();
         existing.setIdCategorieProduit(3L);
@@ -171,6 +187,9 @@ class DtoMappersTest {
         assertEquals("M9", dto.getMatricule());
         assertTrue(FournisseurMapper.hasDetail(dto));
         assertFalse(FournisseurMapper.hasDetail(new FournisseurDTO()));
+        // Any single detail field is enough
+        assertTrue(FournisseurMapper.hasDetail(new FournisseurDTO(null, null, null, null, null, "Tunis", null)));
+        assertTrue(FournisseurMapper.hasDetail(new FournisseurDTO(null, null, null, null, null, null, "M1")));
         assertNull(FournisseurMapper.toDTO(new Fournisseur()).getEmail(), "no detail: detail fields stay null");
     }
 
