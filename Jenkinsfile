@@ -258,6 +258,8 @@ pipeline {
                             sleep 5
                         done
                         curl -fsS -m 10 -o /dev/null -w "GET $url/produit/retrieve-all-produits -> HTTP %{http_code}\\n" "$url/produit/retrieve-all-produits"
+                        # Per-node metrics port (externalTrafficPolicy: Local): answers only if a pod runs on this node
+                        curl -fsS -m 10 -o /dev/null -w "GET http://$ip:30090/SpringMVC/actuator/prometheus -> HTTP %{http_code}\\n" "http://$ip:30090/SpringMVC/actuator/prometheus"
                     done
                 '''
             }
@@ -268,9 +270,10 @@ pipeline {
             steps {
                 // Prometheus (local compose) reads this file (file_sd, refreshed every 30 s): the node IPs
                 // change every time the cluster is recreated, so nothing is edited by hand.
+                // Port 30090 = achat-metrics Service (externalTrafficPolicy: Local): one target per pod.
                 sh '''
                     targets=""
-                    for ip in $NODE_IPS; do targets="$targets\\"$ip:30000\\","; done
+                    for ip in $NODE_IPS; do targets="$targets\\"$ip:30090\\","; done
                     printf '[{"targets":[%s],"labels":{"cluster":"%s","namespace":"%s"}}]\\n' "${targets%,}" "$CLUSTER_NAME" "$K8S_NAMESPACE" > "$MONITORING_TARGETS.tmp"
                     mv "$MONITORING_TARGETS.tmp" "$MONITORING_TARGETS"
                     cat "$MONITORING_TARGETS"

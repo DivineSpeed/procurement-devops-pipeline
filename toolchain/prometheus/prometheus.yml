@@ -1,4 +1,4 @@
-# Phase 1: base configuration. Phase 9 completes it (dashboards, checks).
+# Local Prometheus (docker compose --profile monitoring). Dashboards are provisioned in Grafana.
 global:
   scrape_interval: 15s
 
@@ -7,13 +7,15 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # Jenkins "Prometheus metrics" plugin endpoint
+  # Jenkins "Prometheus metrics" plugin endpoint (trailing slash: the plugin redirects /prometheus to it)
   - job_name: jenkins
-    metrics_path: /prometheus
+    metrics_path: /prometheus/
     static_configs:
       - targets: ["jenkins:8080"]
 
-  # Spring Boot app on EKS: the pipeline writes <node-ip>:30000 into targets/app.json
+  # Spring Boot app on EKS. The pipeline (REGISTER MONITORING TARGET) writes <node-ip>:30090 into
+  # targets/app.json; the destroy job empties it. Port 30090 = achat-metrics Service with
+  # externalTrafficPolicy: Local, so each target is exactly one pod.
   - job_name: achat-app
     metrics_path: /SpringMVC/actuator/prometheus
     file_sd_configs:

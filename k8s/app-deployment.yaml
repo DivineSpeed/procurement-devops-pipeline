@@ -26,6 +26,15 @@ spec:
         app: achat-app
         app.kubernetes.io/part-of: achat
     spec:
+      # One app pod per node: each node's metrics NodePort (30090, externalTrafficPolicy: Local)
+      # then maps to exactly one pod. During a rollout (maxSurge 1) a node may briefly hold 2 of 3 pods.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: achat-app
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

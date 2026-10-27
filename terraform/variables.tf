@@ -64,9 +64,9 @@ variable "node_max_size" {
 }
 
 variable "exposed_node_ports" {
-  description = "NodePorts opened on the nodes: 30000 = backend, 30001 = frontend"
+  description = "NodePorts opened on the nodes: 30000 = backend, 30001 = frontend, 30090 = per-node metrics endpoint scraped by Prometheus"
   type        = list(number)
-  default     = [30000, 30001]
+  default     = [30000, 30001, 30090]
 }
 
 variable "allowed_cidr" {

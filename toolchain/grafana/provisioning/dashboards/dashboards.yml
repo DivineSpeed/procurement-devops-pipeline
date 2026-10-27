@@ -1,0 +1,14 @@
+# Dashboards loaded from files at Grafana startup (no manual import, survive a deleted volume).
+#   json/jvm-micrometer.json   = grafana.com #4701 rev 10 "JVM (Micrometer)"   -> Spring Boot app on EKS (job achat-app)
+#   json/jenkins-overview.json = grafana.com #9964 rev 1  "Jenkins: Performance and Health Overview" (job jenkins)
+# Both were adapted: ${DS_PROMETHEUS} replaced by the provisioned datasource uid "prometheus-local", fixed dashboard uids.
+apiVersion: 1
+
+providers:
+  - name: achat
+    folder: achat
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
