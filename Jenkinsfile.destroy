@@ -112,8 +112,38 @@ pipeline {
     }
 
     post {
+        success {
+            script {
+                sendTeardownMail('TEARDOWN COMPLETE', 'All Terraform-managed AWS resources were destroyed (state empty, no EKS cluster left).')
+            }
+        }
+        failure {
+            script {
+                // Silent when CONFIRM_DESTROY was not ticked (nothing was attempted)
+                if (params.CONFIRM_DESTROY) {
+                    sendTeardownMail('TEARDOWN FAILED', '<b>AWS resources may still be running and consuming Learner Lab credits.</b> Check the log and run the job again.')
+                }
+            }
+        }
         cleanup {
             cleanWs()
         }
     }
+}
+
+// $DEFAULT_RECIPIENTS is an Email Extension token: the address is configured in Jenkins, not in this repository.
+def sendTeardownMail(String status, String message) {
+    emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[achat] ${status}: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        mimeType: 'text/html',
+        attachLog: status == 'TEARDOWN FAILED',
+        compressLog: true,
+        body: """
+            <h3>${env.JOB_NAME} #${env.BUILD_NUMBER}: ${status}</h3>
+            <p>${message}</p>
+            <p>Duration: ${currentBuild.durationString}<br/>
+               Console: <a href="${env.BUILD_URL}console">${env.BUILD_URL}console</a></p>
+        """
+    )
 }

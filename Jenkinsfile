@@ -282,12 +282,29 @@ pipeline {
         }
     }
 
+    // Email notifications (Email Extension plugin, SMTP + "Default Recipients" set in Manage Jenkins > System):
+    // FAILED (log attached), FIXED, and DEPLOYED for successful DEPLOY runs. Plain green CI builds send nothing,
+    // so a push does not flood the inbox.
     post {
+        fixed {
+            script {
+                // A successful DEPLOY run sends its own "DEPLOYED" mail below
+                if (!params.DEPLOY) {
+                    sendBuildMail('FIXED')
+                }
+            }
+        }
+        failure {
+            script {
+                sendBuildMail('FAILED')
+            }
+        }
         success {
             archiveArtifacts artifacts: 'target/achat.jar', fingerprint: true
             script {
                 if (params.DEPLOY) {
                     echo "Deployed ${env.DOCKER_IMAGE}:${env.IMAGE_TAG} on nodes [${env.NODE_IPS}]: http://<node-ip>:30000/SpringMVC/swagger-ui/"
+                    sendBuildMail('DEPLOYED')
                 }
             }
         }
@@ -299,4 +316,29 @@ pipeline {
             cleanWs()
         }
     }
+}
+
+// HTML notification. $DEFAULT_RECIPIENTS and \${CAUSE} are Email Extension tokens, expanded by the plugin
+// (the recipient address lives in Jenkins' configuration, not in this repository).
+def sendBuildMail(String status) {
+    def deployInfo = "<p>CI only (DEPLOY not ticked): no AWS resources were touched.</p>"
+    if (params.DEPLOY) {
+        deployInfo = "<p>Deployed <b>${env.DOCKER_IMAGE}:${env.IMAGE_TAG}</b> to EKS cluster <b>${env.CLUSTER_NAME}</b>, " +
+                     "nodes: ${env.NODE_IPS ?: 'n/a'}<br/>API: http://&lt;node-ip&gt;:30000/SpringMVC/swagger-ui/</p>"
+    }
+    emailext(
+        to: '$DEFAULT_RECIPIENTS',
+        subject: "[achat] ${status}: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        mimeType: 'text/html',
+        attachLog: status == 'FAILED',
+        compressLog: true,
+        body: """
+            <h3>${env.JOB_NAME} #${env.BUILD_NUMBER}: ${status}</h3>
+            <p>\${CAUSE}<br/>
+               Branch: ${env.GIT_BRANCH ?: 'n/a'}, commit: ${env.GIT_COMMIT ?: 'n/a'}<br/>
+               Duration: ${currentBuild.durationString}</p>
+            ${deployInfo}
+            <p>Console: <a href="${env.BUILD_URL}console">${env.BUILD_URL}console</a></p>
+        """
+    )
 }
