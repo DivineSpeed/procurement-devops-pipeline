@@ -12,6 +12,7 @@ import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
 import { Produit } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PageHeader } from '../../shared/page-header';
 import { FieldDef } from '../../shared/entity-form-dialog';
 import { confirmAction, matches, openForm } from '../../shared/crud';
 
@@ -26,6 +27,7 @@ const PRODUIT_FIELDS: FieldDef[] = [
 @Component({
   selector: 'app-produits',
   imports: [
+    PageHeader,
     DatePipe,
     DecimalPipe,
     MatTableModule,
@@ -38,14 +40,13 @@ const PRODUIT_FIELDS: FieldDef[] = [
   ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h1>Produits</h1>
+      <app-page-header icon="inventory_2" title="Produits" subtitle="Catalogue des produits, prix et affectation aux stocks" [count]="rows().length">
         <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="code ou libellé" />
         </mat-form-field>
         <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau produit</button>
-      </div>
+      </app-page-header>
 
       <div class="table-wrap">
         @if (loading()) {
@@ -80,7 +81,7 @@ const PRODUIT_FIELDS: FieldDef[] = [
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
         @if (!loading() && filtered().length === 0) {
-          <div class="empty">Aucun produit</div>
+          <div class="empty"><mat-icon>inventory_2</mat-icon><p>Aucun produit</p></div>
         }
       </div>
     </div>

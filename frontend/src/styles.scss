@@ -57,9 +57,29 @@ body {
 }
 
 .empty {
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 32px 24px;
   text-align: center;
   color: var(--mat-sys-on-surface-variant);
+
+  mat-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 40px;
+    opacity: 0.5;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+/* Table rows: subtle hover, so the actions of the current row are easy to find */
+.table-wrap tr.mat-mdc-row:hover {
+  background: var(--mat-sys-surface-container-low);
 }
 
 .badge {

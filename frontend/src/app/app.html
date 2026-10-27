@@ -1,14 +1,34 @@
 <mat-toolbar class="topbar">
-  <mat-icon>shopping_cart</mat-icon>
+  @if (compact()) {
+    <button mat-icon-button aria-label="Menu" (click)="sidenav.toggle()"><mat-icon>menu</mat-icon></button>
+  }
+  <img class="logo" src="favicon.svg" alt="" />
   <span class="brand">Achat</span>
   <span class="subtitle">Gestion des achats</span>
+  <span class="spacer"></span>
+  <span
+    class="api-chip"
+    [class.up]="apiStatus.state() === 'up'"
+    [class.down]="apiStatus.state() === 'down'"
+    matTooltip="État de l'API Spring Boot et de sa base de données (vérifié toutes les 15 s)"
+  >
+    <span class="dot"></span>
+    API {{ apiStatus.state() === 'up' ? 'disponible' : apiStatus.state() === 'down' ? 'indisponible' : '…' }}
+  </span>
 </mat-toolbar>
 
 <mat-sidenav-container class="shell">
-  <mat-sidenav mode="side" opened class="sidenav">
+  <mat-sidenav #sidenav class="sidenav" [mode]="compact() ? 'over' : 'side'" [opened]="!compact()">
     <mat-nav-list>
       @for (item of nav; track item.path) {
-        <a mat-list-item [routerLink]="item.path" routerLinkActive #rla="routerLinkActive" [activated]="rla.isActive">
+        <a
+          mat-list-item
+          [routerLink]="item.path"
+          routerLinkActive
+          #rla="routerLinkActive"
+          [activated]="rla.isActive"
+          (click)="compact() && sidenav.close()"
+        >
           <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
           <span matListItemTitle>{{ item.label }}</span>
         </a>

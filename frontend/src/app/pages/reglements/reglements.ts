@@ -11,11 +11,13 @@ import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
 import { Reglement } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PageHeader } from '../../shared/page-header';
 import { matches, openForm } from '../../shared/crud';
 
 @Component({
   selector: 'app-reglements',
   imports: [
+    PageHeader,
     DatePipe,
     DecimalPipe,
     MatTableModule,
@@ -27,14 +29,13 @@ import { matches, openForm } from '../../shared/crud';
   ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h1>Règlements</h1>
+      <app-page-header icon="payments" title="Règlements" subtitle="Paiements enregistrÃ©s sur les factures" [count]="rows().length">
         <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="n° de facture" />
         </mat-form-field>
         <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau règlement</button>
-      </div>
+      </app-page-header>
 
       <div class="table-wrap">
         @if (loading()) {
@@ -75,7 +76,7 @@ import { matches, openForm } from '../../shared/crud';
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
         @if (!loading() && filtered().length === 0) {
-          <div class="empty">Aucun règlement</div>
+          <div class="empty"><mat-icon>payments</mat-icon><p>Aucun règlement</p></div>
         }
       </div>
     </div>

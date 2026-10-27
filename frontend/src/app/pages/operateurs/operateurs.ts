@@ -11,6 +11,7 @@ import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
 import { Operateur, OperateurRequest } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PageHeader } from '../../shared/page-header';
 import { FieldDef } from '../../shared/entity-form-dialog';
 import { confirmAction, matches, openForm } from '../../shared/crud';
 
@@ -29,6 +30,7 @@ const EDIT_FIELDS: FieldDef[] = [
 @Component({
   selector: 'app-operateurs',
   imports: [
+    PageHeader,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -39,14 +41,13 @@ const EDIT_FIELDS: FieldDef[] = [
   ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h1>Opérateurs</h1>
+      <app-page-header icon="badge" title="Opérateurs" subtitle="Utilisateurs chargÃ©s du suivi des factures" [count]="rows().length">
         <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="nom ou prénom" />
         </mat-form-field>
         <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouvel opérateur</button>
-      </div>
+      </app-page-header>
 
       <div class="table-wrap">
         @if (loading()) {
@@ -72,7 +73,7 @@ const EDIT_FIELDS: FieldDef[] = [
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
         @if (!loading() && filtered().length === 0) {
-          <div class="empty">Aucun opérateur</div>
+          <div class="empty"><mat-icon>badge</mat-icon><p>Aucun opérateur</p></div>
         }
       </div>
     </div>

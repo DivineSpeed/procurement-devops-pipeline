@@ -11,6 +11,7 @@ import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
 import { Stock } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PageHeader } from '../../shared/page-header';
 import { FieldDef } from '../../shared/entity-form-dialog';
 import { confirmAction, matches, openForm } from '../../shared/crud';
 
@@ -23,6 +24,7 @@ const STOCK_FIELDS: FieldDef[] = [
 @Component({
   selector: 'app-stocks',
   imports: [
+    PageHeader,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -33,14 +35,13 @@ const STOCK_FIELDS: FieldDef[] = [
   ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h1>Stocks</h1>
+      <app-page-header icon="warehouse" title="Stocks" subtitle="QuantitÃ©s disponibles et seuils minimaux" [count]="rows().length">
         <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="libellé" />
         </mat-form-field>
         <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau stock</button>
-      </div>
+      </app-page-header>
 
       <div class="table-wrap">
         @if (loading()) {
@@ -80,7 +81,7 @@ const STOCK_FIELDS: FieldDef[] = [
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
         @if (!loading() && filtered().length === 0) {
-          <div class="empty">Aucun stock</div>
+          <div class="empty"><mat-icon>warehouse</mat-icon><p>Aucun stock</p></div>
         }
       </div>
     </div>

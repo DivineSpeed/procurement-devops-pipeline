@@ -11,6 +11,7 @@ import { finalize, switchMap } from 'rxjs';
 import { AchatApi } from '../../core/achat-api';
 import { SecteurActivite } from '../../core/models';
 import { Notifier } from '../../core/notifier';
+import { PageHeader } from '../../shared/page-header';
 import { FieldDef } from '../../shared/entity-form-dialog';
 import { confirmAction, matches, openForm } from '../../shared/crud';
 
@@ -22,6 +23,7 @@ const SECTEUR_FIELDS: FieldDef[] = [
 @Component({
   selector: 'app-secteurs',
   imports: [
+    PageHeader,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -32,14 +34,13 @@ const SECTEUR_FIELDS: FieldDef[] = [
   ],
   template: `
     <div class="page">
-      <div class="page-header">
-        <h1>Secteurs d'activité</h1>
+      <app-page-header icon="business" title="Secteurs d'activité" subtitle="Secteurs d'activitÃ© des fournisseurs" [count]="rows().length">
         <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
           <mat-label>Rechercher</mat-label>
           <input matInput (input)="filter.set($any($event.target).value)" placeholder="code ou libellé" />
         </mat-form-field>
         <button mat-flat-button (click)="add()"><mat-icon>add</mat-icon> Nouveau secteur</button>
-      </div>
+      </app-page-header>
 
       <div class="table-wrap">
         @if (loading()) {
@@ -65,7 +66,7 @@ const SECTEUR_FIELDS: FieldDef[] = [
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
         @if (!loading() && filtered().length === 0) {
-          <div class="empty">Aucun secteur d'activité</div>
+          <div class="empty"><mat-icon>business</mat-icon><p>Aucun secteur d'activité</p></div>
         }
       </div>
     </div>
