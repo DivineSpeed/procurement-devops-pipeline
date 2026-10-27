@@ -2,9 +2,19 @@
 // Runs on the custom Jenkins image (toolchain/jenkins/Dockerfile): JDK 8 + Maven for the build,
 // docker CLI on the host daemon, Terraform, AWS CLI and kubectl.
 // Stage names follow the course's reference pipeline.
+//
+// CI (every run, including GitHub pushes): checkout -> build -> tests -> Sonar + quality gate -> Nexus -> Docker Hub
+// CD (only when DEPLOY is ticked in "Build with Parameters"): Terraform (EKS) -> kubeconfig -> deploy -> smoke test
+//    -> Prometheus target. Webhook builds always use the default (DEPLOY=false), so a push never spends AWS credits.
+// Teardown: separate job using Jenkinsfile.destroy.
 
 pipeline {
     agent any
+
+    parameters {
+        booleanParam(name: 'DEPLOY', defaultValue: false,
+                     description: 'Also create/update the EKS cluster with Terraform and deploy this build (needs an active Learner Lab session and fresh "aws-credentials").')
+    }
 
     options {
         // One build at a time: two runs must never push/deploy (or run Terraform) concurrently
@@ -27,6 +37,16 @@ pipeline {
         JAVA_HOME    = "${env.JDK8_HOME}"
         DOCKER_IMAGE = 'alex077/achat'
         IMAGE_TAG    = "${env.BUILD_NUMBER}"
+
+        // CD settings (used only when DEPLOY is ticked)
+        AWS_DEFAULT_REGION   = 'us-east-1'
+        CLUSTER_NAME         = 'achat-eks'
+        K8S_NAMESPACE        = 'achat'
+        KUBECONFIG           = "${env.WORKSPACE}/.kube/config"
+        TF_IN_AUTOMATION     = 'true'
+        // The workspace is wiped after each build: keep downloaded providers in jenkins_home
+        TF_PLUGIN_CACHE_DIR  = '/var/jenkins_home/.terraform.d/plugin-cache'
+        MONITORING_TARGETS   = '/monitoring/targets/app.json'
     }
 
     stages {
@@ -119,11 +139,154 @@ pipeline {
                 }
             }
         }
+
+        // ------------------------------------------------------------------
+        // CD: AWS Learner Lab / EKS (only with DEPLOY=true)
+        // "aws-credentials" is a Secret file (the 3-line credentials file of the current Lab session);
+        // the AWS CLI, Terraform and kubectl's "aws eks get-token" all read AWS_SHARED_CREDENTIALS_FILE.
+        // ------------------------------------------------------------------
+
+        stage('Test AWS Credentials') {
+            when { expression { params.DEPLOY } }
+            environment {
+                AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+            }
+            steps {
+                // Fail fast with a clear message when the Lab session (and its token) has expired
+                sh '''
+                    aws sts get-caller-identity --query Arn --output text || {
+                        echo "AWS credentials are invalid or expired: start the Learner Lab and re-upload the 'aws-credentials' Jenkins credential."
+                        exit 1
+                    }
+                '''
+            }
+        }
+
+        stage('SETUP TERRAFORM') {
+            when { expression { params.DEPLOY } }
+            environment {
+                AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+            }
+            steps {
+                dir('terraform') {
+                    // Idempotent: creates the cluster on the first run (~15 min), no changes afterwards (~30 s).
+                    // State is in S3 (shared with the laptop), locked with the native S3 lock file.
+                    sh '''
+                        mkdir -p "$TF_PLUGIN_CACHE_DIR"
+                        terraform init -input=false -no-color
+                        terraform validate -no-color
+                        terraform plan -input=false -no-color -out=tfplan
+                        terraform apply -input=false -no-color tfplan
+                    '''
+                }
+            }
+        }
+
+        stage('UPDATE KUBECONFIG') {
+            when { expression { params.DEPLOY } }
+            environment {
+                AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+            }
+            steps {
+                // Per-build kubeconfig in the workspace (never a stale global one)
+                sh '''
+                    mkdir -p "$(dirname "$KUBECONFIG")"
+                    aws eks update-kubeconfig --region "$AWS_DEFAULT_REGION" --name "$CLUSTER_NAME" --kubeconfig "$KUBECONFIG"
+                    kubectl get nodes -o wide
+                '''
+            }
+        }
+
+        stage('DEPLOY TO AWS KUBERNETES') {
+            when { expression { params.DEPLOY } }
+            environment {
+                AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+                MYSQL_ROOT_PW = credentials('mysql-root-password')
+                MYSQL_APP_PW  = credentials('mysql-app-password')
+            }
+            steps {
+                sh '''
+                    kubectl apply -f k8s/00-namespace.yaml
+
+                    # MySQL Secret from Jenkins credentials (created or updated, never committed).
+                    # Passed as 600-mode files rather than --from-literal, so the passwords never
+                    # appear in the process list.
+                    umask 077
+                    mkdir -p "$WORKSPACE/.secrets"
+                    printf '%s' "$MYSQL_ROOT_PW" > "$WORKSPACE/.secrets/mysql-root-password"
+                    printf '%s' "$MYSQL_APP_PW"  > "$WORKSPACE/.secrets/mysql-password"
+                    kubectl -n "$K8S_NAMESPACE" create secret generic mysql-secret \
+                        --from-file=mysql-root-password="$WORKSPACE/.secrets/mysql-root-password" \
+                        --from-file=mysql-password="$WORKSPACE/.secrets/mysql-password" \
+                        --dry-run=client -o yaml | kubectl apply -f -
+                    rm -rf "$WORKSPACE/.secrets"
+
+                    # Deploy the image built and pushed by THIS build (workspace copy only, nothing committed)
+                    sed -i "s|image: $DOCKER_IMAGE:.*|image: $DOCKER_IMAGE:$IMAGE_TAG|" k8s/app-deployment.yaml
+                    grep -n "image: $DOCKER_IMAGE:" k8s/app-deployment.yaml
+
+                    kubectl apply -f k8s/
+                    kubectl -n "$K8S_NAMESPACE" rollout status deployment/mysql --timeout=300s
+                    kubectl -n "$K8S_NAMESPACE" rollout status deployment/achat-app --timeout=300s
+                    kubectl -n "$K8S_NAMESPACE" get pods,svc -o wide
+                '''
+            }
+        }
+
+        stage('SMOKE TEST') {
+            when { expression { params.DEPLOY } }
+            environment {
+                AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+            }
+            steps {
+                script {
+                    env.NODE_IPS = sh(returnStdout: true, script: '''
+                        kubectl get nodes -o jsonpath='{range .items[*]}{.status.addresses[?(@.type=="ExternalIP")].address}{" "}{end}'
+                    ''').trim()
+                }
+                // From outside the cluster, through the NodePort and the node security group
+                sh '''
+                    DEPLOYED=$(kubectl -n "$K8S_NAMESPACE" get deployment achat-app -o jsonpath='{.spec.template.spec.containers[0].image}')
+                    echo "Deployed image: $DEPLOYED"
+                    test "$DEPLOYED" = "$DOCKER_IMAGE:$IMAGE_TAG"
+
+                    for ip in $NODE_IPS; do
+                        url="http://$ip:30000/SpringMVC"
+                        for i in $(seq 1 24); do
+                            if curl -fsS -m 5 "$url/actuator/health/readiness"; then echo; break; fi
+                            [ "$i" -eq 24 ] && { echo "Readiness never became UP on $ip"; exit 1; }
+                            sleep 5
+                        done
+                        curl -fsS -m 10 -o /dev/null -w "GET $url/produit/retrieve-all-produits -> HTTP %{http_code}\\n" "$url/produit/retrieve-all-produits"
+                    done
+                '''
+            }
+        }
+
+        stage('REGISTER MONITORING TARGET') {
+            when { expression { params.DEPLOY } }
+            steps {
+                // Prometheus (local compose) reads this file (file_sd, refreshed every 30 s): the node IPs
+                // change every time the cluster is recreated, so nothing is edited by hand.
+                sh '''
+                    targets=""
+                    for ip in $NODE_IPS; do targets="$targets\\"$ip:30000\\","; done
+                    printf '[{"targets":[%s],"labels":{"cluster":"%s","namespace":"%s"}}]\\n' "${targets%,}" "$CLUSTER_NAME" "$K8S_NAMESPACE" > "$MONITORING_TARGETS.tmp"
+                    mv "$MONITORING_TARGETS.tmp" "$MONITORING_TARGETS"
+                    cat "$MONITORING_TARGETS"
+                '''
+            }
+        }
     }
 
     post {
         success {
             archiveArtifacts artifacts: 'target/achat.jar', fingerprint: true
+            script {
+                if (params.DEPLOY) {
+                    echo "Deployed ${env.DOCKER_IMAGE}:${env.IMAGE_TAG} on nodes [${env.NODE_IPS}]: http://<node-ip>:30000/SpringMVC/swagger-ui/"
+                }
+            }
         }
         // "cleanup" runs after every other post condition ("always" would run before "success"
         // and wipe the workspace before the jar is archived)

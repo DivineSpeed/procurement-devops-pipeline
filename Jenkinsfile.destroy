@@ -1,0 +1,119 @@
+// Teardown job (Jenkins job "achat-destroy", Script Path = Jenkinsfile.destroy).
+// Deletes the Kubernetes resources, empties the Prometheus target file, then destroys
+// all Terraform-managed AWS resources (VPC + EKS). Run it at the end of every work session.
+// Needs an active Learner Lab session and fresh "aws-credentials".
+
+pipeline {
+    agent any
+
+    parameters {
+        booleanParam(name: 'CONFIRM_DESTROY', defaultValue: false,
+                     description: 'Tick to confirm: deletes the EKS cluster and its VPC (the app and its MySQL data are lost).')
+    }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
+        timestamps()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    environment {
+        AWS_DEFAULT_REGION          = 'us-east-1'
+        CLUSTER_NAME                = 'achat-eks'
+        K8S_NAMESPACE               = 'achat'
+        KUBECONFIG                  = "${env.WORKSPACE}/.kube/config"
+        TF_IN_AUTOMATION            = 'true'
+        TF_PLUGIN_CACHE_DIR         = '/var/jenkins_home/.terraform.d/plugin-cache'
+        MONITORING_TARGETS          = '/monitoring/targets/app.json'
+        AWS_SHARED_CREDENTIALS_FILE = credentials('aws-credentials')
+    }
+
+    stages {
+
+        stage('CHECK CONFIRMATION') {
+            steps {
+                script {
+                    // The first run of a new job uses the defaults (Jenkins only learns the parameters
+                    // from this file), so it stops here: nothing is ever destroyed by accident.
+                    if (!params.CONFIRM_DESTROY) {
+                        error('CONFIRM_DESTROY is not ticked: nothing was destroyed. Use "Build with Parameters".')
+                    }
+                }
+            }
+        }
+
+        stage('CHECKOUT GIT') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Test AWS Credentials') {
+            steps {
+                sh '''
+                    aws sts get-caller-identity --query Arn --output text || {
+                        echo "AWS credentials are invalid or expired: start the Learner Lab and re-upload the 'aws-credentials' Jenkins credential."
+                        exit 1
+                    }
+                '''
+            }
+        }
+
+        stage('DELETE KUBERNETES RESOURCES') {
+            steps {
+                // Graceful app/MySQL shutdown first; skipped when the cluster is already gone
+                sh '''
+                    if aws eks describe-cluster --name "$CLUSTER_NAME" > /dev/null 2>&1; then
+                        mkdir -p "$(dirname "$KUBECONFIG")"
+                        aws eks update-kubeconfig --region "$AWS_DEFAULT_REGION" --name "$CLUSTER_NAME" --kubeconfig "$KUBECONFIG"
+                        kubectl delete namespace "$K8S_NAMESPACE" --ignore-not-found --wait=true --timeout=300s
+                    else
+                        echo "Cluster $CLUSTER_NAME not found: nothing to delete in Kubernetes."
+                    fi
+                '''
+            }
+        }
+
+        stage('UNREGISTER MONITORING TARGET') {
+            steps {
+                sh '''
+                    echo '[]' > "$MONITORING_TARGETS.tmp"
+                    mv "$MONITORING_TARGETS.tmp" "$MONITORING_TARGETS"
+                '''
+            }
+        }
+
+        stage('TERRAFORM DESTROY') {
+            steps {
+                dir('terraform') {
+                    sh '''
+                        mkdir -p "$TF_PLUGIN_CACHE_DIR"
+                        terraform init -input=false -no-color
+                        terraform destroy -auto-approve -input=false -no-color
+                    '''
+                }
+            }
+        }
+
+        stage('VERIFY TEARDOWN') {
+            steps {
+                dir('terraform') {
+                    sh '''
+                        remaining=$(terraform state list)
+                        if [ -n "$remaining" ]; then echo "Still in state:"; echo "$remaining"; exit 1; fi
+                        echo "Terraform state is empty."
+                        clusters=$(aws eks list-clusters --query clusters --output text)
+                        echo "EKS clusters left in $AWS_DEFAULT_REGION: [${clusters}]"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        cleanup {
+            cleanWs()
+        }
+    }
+}
