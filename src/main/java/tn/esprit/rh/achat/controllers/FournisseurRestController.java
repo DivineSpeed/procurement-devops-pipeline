@@ -13,7 +13,6 @@ import java.util.stream.Collectors;
 
 
 @RestController
-@CrossOrigin("*")
 @Api(tags = "Gestion des fournisseurs")
 @RequestMapping("/fournisseur")
 public class FournisseurRestController {

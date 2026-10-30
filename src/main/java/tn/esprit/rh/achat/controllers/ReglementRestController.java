@@ -16,7 +16,6 @@ import java.util.stream.Collectors;
 @RestController
 @Api(tags = "Gestion des reglements")
 @RequestMapping("/reglement")
-@CrossOrigin("*")
 public class ReglementRestController {
 
     @Autowired

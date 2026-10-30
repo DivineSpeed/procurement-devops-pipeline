@@ -14,7 +14,6 @@ import java.util.stream.Collectors;
 @RestController
 @Api(tags = "Gestion des categories Produit")
 @RequestMapping("/categorieProduit")
-@CrossOrigin("*")
 public class CategorieProduitController {
 
 	@Autowired

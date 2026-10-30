@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 @RestController
 @Api(tags = "Gestion des factures")
 @RequestMapping("/facture")
-@CrossOrigin("*")
 public class FactureRestController {
 
     @Autowired
