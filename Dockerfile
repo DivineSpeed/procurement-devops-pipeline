@@ -4,8 +4,8 @@
 FROM eclipse-temurin:8u492-b09-jre-alpine-3.23
 
 LABEL org.opencontainers.image.title="achat" \
-      org.opencontainers.image.description="Spring Boot achat API (DevOps project GL5-G1)" \
-      org.opencontainers.image.source="https://github.com/DivineSpeed/GL5-G1-Achat"
+      org.opencontainers.image.description="Spring Boot achat API" \
+      org.opencontainers.image.source="https://github.com/DivineSpeed/procurement-devops-pipeline"
 
 # Non-root user with a numeric UID, so Kubernetes can verify runAsNonRoot
 RUN addgroup -S -g 10001 achat && adduser -S -u 10001 -G achat achat

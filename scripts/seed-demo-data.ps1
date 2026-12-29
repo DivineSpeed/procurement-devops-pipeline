@@ -11,7 +11,7 @@
 
 .EXAMPLE
   .\scripts\seed-demo-data.ps1                                   # local frontend (docker, port 8090)
-  .\scripts\seed-demo-data.ps1 -BaseUrl http://44.211.89.149:30001  # EKS, through the frontend's nginx
+  .\scripts\seed-demo-data.ps1 -BaseUrl http://<node-ip>:30001  # EKS, through the frontend's nginx
   .\scripts\seed-demo-data.ps1 -BaseUrl http://localhost:8089 -Force  # backend directly, even if not empty
 #>
 param(

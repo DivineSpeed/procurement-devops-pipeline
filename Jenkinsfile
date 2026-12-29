@@ -1,4 +1,4 @@
-// CI/CD pipeline for the achat project (branch feature/Mohamed).
+// CI/CD pipeline for the achat project.
 // Runs on the custom Jenkins image (toolchain/jenkins/Dockerfile): JDK 8 + Maven for the build,
 // docker CLI on the host daemon, Terraform, AWS CLI and kubectl.
 // Stage names follow the course's reference pipeline.
@@ -28,7 +28,7 @@ pipeline {
     }
 
     triggers {
-        // GitHub webhook (push events, through the ngrok tunnel) -> build feature/Mohamed on every push
+        // GitHub webhook (push events, through the ngrok tunnel) -> build on every push
         githubPush()
         // Fallback if the tunnel is down: uncomment to poll GitHub every 5 minutes instead
         // pollSCM('H/5 * * * *')

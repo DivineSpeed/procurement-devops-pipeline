@@ -19,8 +19,8 @@ RUN npx ng build --configuration production
 FROM nginxinc/nginx-unprivileged:1.30.5-alpine
 
 LABEL org.opencontainers.image.title="achat-frontend" \
-      org.opencontainers.image.description="Angular frontend of the achat app (DevOps project GL5-G1)" \
-      org.opencontainers.image.source="https://github.com/DivineSpeed/GL5-G1-Achat"
+      org.opencontainers.image.description="Angular frontend of the achat app" \
+      org.opencontainers.image.source="https://github.com/DivineSpeed/procurement-devops-pipeline"
 
 # Defaults for Kubernetes (namespace achat); override with -e for a local docker run
 ENV NGINX_RESOLVER=kube-dns.kube-system.svc.cluster.local \
